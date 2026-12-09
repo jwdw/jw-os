@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+name: laptop
+description: Personal laptop image based on Fedora Kinoite with codecs.
+
+base-image: ghcr.io/ublue-os/kinoite-main
+image-version: latest
+
+modules:
+  - type: akmods
+    install:
+      - wl
+
+  - type: dnf
+    repos:
+      nonfree: rpmfusion
+    install:
+      packages:
+        - broadcom-wl
+        - firefox
+        - git
+        - keepassxc
+        - neovim
+
+  - type: signing
