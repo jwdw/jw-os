@@ -17,9 +17,18 @@ modules:
     install:
       packages:
         - broadcom-wl
+        - fastfetch
         - firefox
         - git
         - keepassxc
         - neovim
+        - syncthing
+
+  - type: default-flatpaks
+    configurations:
+      - notify: true
+        scope: system
+        install:
+          - com.github.zocker_160.SyncThingy
 
   - type: signing

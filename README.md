@@ -1,43 +1,120 @@
 # jw-os &nbsp; [![bluebuild build badge](https://github.com/jwdw/jw-os/actions/workflows/build.yml/badge.svg)](https://github.com/jwdw/jw-os/actions/workflows/build.yml)
 
-See the [BlueBuild docs](https://blue-build.org/how-to/setup/) for quick setup instructions for setting up your own repository based on this template.
+Personal Fedora Atomic images built with [BlueBuild](https://blue-build.org).
 
-After setup, it is recommended you update this README to describe your custom image.
+| Image | Base | Description |
+|-------|------|-------------|
+| `jw-os` | `ublue-os/silverblue-main` | Default personal image |
+| `laptop` | `ublue-os/kinoite-main` | KDE laptop image with codecs, Firefox, KeePassXC, git, neovim, fastfetch, Syncthing + SyncThingy tray, and Broadcom BCM4360 Wi-Fi drivers |
 
 ## Installation
 
 > [!WARNING]  
 > [This is an experimental feature](https://www.fedoraproject.org/wiki/Changes/OstreeNativeContainerStable), try at your own discretion.
 
-To rebase an existing atomic Fedora installation to the latest build:
+### Rebase from an existing Fedora Atomic installation
 
-- First rebase to the unsigned image, to get the proper signing keys and policies installed:
-  ```
-  bootc switch ghcr.io/jwdw/jw-os:latest
-  ```
-- Reboot to complete the rebase:
-  ```
-  systemctl reboot
-  ```
-- Then rebase to the signed image, like so:
-  ```
-  bootc switch --enforce-container-sigpolicy ghcr.io/jwdw/jw-os:latest
-  ```
-- Reboot again to complete the installation
-  ```
-  systemctl reboot
-  ```
+Replace `<image>` with either `jw-os` or `laptop`.
 
-The `latest` tag will automatically point to the latest build. That build will still always use the Fedora version specified in `recipe.yml`, so you won't get accidentally updated to the next major version.
+1. Switch to the unsigned image (first time only, to get signing keys installed):
+   ```
+   bootc switch ghcr.io/jwdw/<image>:latest
+   ```
+2. Reboot:
+   ```
+   systemctl reboot
+   ```
+3. Enforce container signature policy:
+   ```
+   bootc switch --enforce-container-sigpolicy ghcr.io/jwdw/<image>:latest
+   ```
+4. Reboot again to finish:
+   ```
+   systemctl reboot
+   ```
 
-## ISO
+> **Note:** The `latest` tag always points to the most recent build. You will not be accidentally upgraded to the next major Fedora version unless the base image advances.
 
-If build on Fedora Atomic, you can generate an offline ISO with the instructions available [here](https://blue-build.org/how-to/generate-iso/#_top). These ISOs cannot unfortunately be distributed on GitHub for free due to large sizes, so for public projects something else has to be used for hosting.
+## Generate an ISO
+
+You can build an offline installer ISO locally.
+
+### 1. Install the BlueBuild CLI
+
+```bash
+podman run --rm ghcr.io/blue-build/cli:latest-installer | bash
+```
+
+### 2. Build the ISO from a recipe
+
+```bash
+sudo bluebuild generate-iso \
+  -B podman -R podman -I podman \
+  --iso-name laptop.iso \
+  recipe ./recipes/laptop.yml
+```
+
+> On systems with only Podman (like Bazzite), explicitly passing `-B podman -R podman -I podman` avoids a known bug where the local image export fails and the ISO generator cannot find the tarball.
+>
+> Alternatively, generate the ISO from your published image (must already be built by GitHub Actions):
+> ```bash
+> sudo bluebuild generate-iso --iso-name laptop.iso image ghcr.io/jwdw/laptop:latest
+> ```
+
+The ISO will appear in your working directory. Flash it to a USB drive (e.g. with [Fedora Media Writer](https://www.fedoraproject.org/en/workstation/download)) and boot from it.
+
+## Day-to-Day Workflow
+
+These systems are **immutable** — you do not install packages directly on the running OS.
+Everything is declared in the recipe and built in CI.
+
+1. **Edit** the recipe (`recipes/laptop.yml`, etc.)
+2. **Commit and push**:
+   ```bash
+   git add recipes/laptop.yml
+   git commit -m "add package xyz"
+   git push
+   ```
+3. **GitHub Actions** automatically builds and publishes the new image to `ghcr.io/jwdw/<image>:latest`.
+4. **Your system** detects and stages the new image in the background via `bootc` / `rpm-ostree`.
+5. **Reboot** to activate the new version:
+   ```bash
+   sudo systemctl reboot
+   ```
+6. **Rollback** if something goes wrong:
+   ```bash
+   sudo bootc rollback
+   sudo systemctl reboot
+   ```
+
+### Manual update check
+
+```bash
+sudo bootc update
+```
+
+## Private Repositories
+
+You can make this repository **private**. GitHub Actions will still build and push the image to `ghcr.io`.
+
+**However**, GitHub keeps the container package private by default when the repository is private. Your running device must authenticate to pull updates. The easiest route is to create a **GitHub Personal Access Token (classic)** with the `read:packages` scope, then store it on the device:
+
+```bash
+sudo mkdir -p /etc/ostree
+read -s -p "GitHub PAT: " PAT
+sudo tee /etc/ostree/auth.json > /dev/null <<EOF
+{"auths":{"ghcr.io":{"auth":"$(echo -n "jwdw:${PAT}" | base64 -w 0)"}}}
+EOF
+sudo chmod 600 /etc/ostree/auth.json
+```
+
+Alternatively, you can keep the repository private but set the package visibility for `ghcr.io/jwdw/jw-os` and `ghcr.io/jwdw/laptop` to **public** under the package settings on GitHub so the device can pull without authentication.
 
 ## Verification
 
-These images are signed with [Sigstore](https://www.sigstore.dev/)'s [cosign](https://github.com/sigstore/cosign). You can verify the signature by downloading the `cosign.pub` file from this repo and running the following command:
+These images are signed with [Sigstore](https://www.sigstore.dev/)'s [cosign](https://github.com/sigstore/cosign). You can verify the signature by downloading the `cosign.pub` file from this repo and running:
 
 ```bash
 cosign verify --key cosign.pub ghcr.io/jwdw/jw-os
+cosign verify --key cosign.pub ghcr.io/jwdw/laptop
 ```
